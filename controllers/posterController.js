@@ -11,7 +11,19 @@ function getBaseUrl(req) {
   if (process.env.PUBLIC_BASE_URL) {
     return process.env.PUBLIC_BASE_URL.replace(/\/+$/, '');
   }
-  return `${req.protocol}://${req.get('host')}`;
+  const forwardedProto = req.get('x-forwarded-proto');
+  const protocol = forwardedProto
+    ? forwardedProto.split(',')[0].trim()
+    : req.protocol;
+  return `${protocol}://${req.get('host')}`;
+}
+
+function toMediaUrl(baseUrl, relPath) {
+  if (!relPath) return '';
+  if (/^https?:\/\//i.test(relPath)) return relPath;
+  const normalized = relPath.startsWith('/') ? relPath : `/${relPath}`;
+  if (normalized.startsWith('/api/')) return `${baseUrl}${normalized}`;
+  return `${baseUrl}/api/media${normalized}`;
 }
 
 function serializePoster(poster, baseUrl) {
@@ -21,9 +33,9 @@ function serializePoster(poster, baseUrl) {
     greeting: poster.greeting,
     posterSize: poster.posterSize || `${poster.width}x${poster.height}`,
     originalPhotoName: poster.originalPhotoName,
-    originalPhotoUrl: `${baseUrl}${poster.originalPhotoUrl}`,
-    jpgUrl: `${baseUrl}${poster.jpgUrl}`,
-    pngUrl: `${baseUrl}${poster.pngUrl}`,
+    originalPhotoUrl: toMediaUrl(baseUrl, poster.originalPhotoUrl),
+    jpgUrl: toMediaUrl(baseUrl, poster.jpgUrl),
+    pngUrl: toMediaUrl(baseUrl, poster.pngUrl),
     downloadJpgUrl: `${baseUrl}/api/posters/${poster._id}/download?format=jpg`,
     downloadPngUrl: `${baseUrl}/api/posters/${poster._id}/download?format=png`,
     jpgSizeBytes: poster.jpgSizeBytes,

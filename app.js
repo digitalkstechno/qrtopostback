@@ -8,6 +8,7 @@ const indexRouter = require('./routes/index');
 const postersRouter = require('./routes/posters');
 
 const app = express();
+app.set('trust proxy', 1);
 
 const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
   .split(',')
@@ -37,13 +38,14 @@ app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 
 // Serve uploaded photos and generated high-quality posters
-app.use(
-  express.static(path.join(__dirname, 'public'), {
-    setHeaders(res) {
-      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    },
-  })
-);
+// Mounted at both root (local/direct) and /api/media (same-domain reverse proxy)
+const publicStatic = express.static(path.join(__dirname, 'public'), {
+  setHeaders(res) {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  },
+});
+app.use(publicStatic);
+app.use('/api/media', publicStatic);
 
 app.use('/', indexRouter);
 app.use('/api/posters', postersRouter);
