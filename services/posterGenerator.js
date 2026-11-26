@@ -196,31 +196,19 @@ async function createCircularPortrait(photoPath, diameter) {
 }
 
 /**
- * Prepares the exact user-supplied Medical-Holi hero artwork:
- * trims the faint outer margin, lifts near-white background gray to pure white,
- * upscales crisply, and composites using multiply so zero box edge appears.
+ * Resizes the 1640x1132 transparent RGBA Medical-Holi artwork cleanly to target size.
  */
 async function prepareHeroArtwork(heroWidth, heroHeight) {
   if (!fs.existsSync(HERO_ARTWORK_PATH)) {
     throw new Error('Medical Holi hero artwork asset is missing on the server.');
   }
 
-  const meta = await sharp(HERO_ARTWORK_PATH).metadata();
-  const trimX = 6;
-  const trimY = 6;
-  const cropW = Math.max(100, (meta.width || 290) - trimX * 2);
-  const cropH = Math.max(100, (meta.height || 200) - trimY * 2);
-
   return sharp(HERO_ARTWORK_PATH)
-    .extract({ left: trimX, top: trimY, width: cropW, height: cropH })
-    .flatten({ background: { r: 255, g: 255, b: 255 } })
-    .linear(1.075, -2)
     .resize(heroWidth, heroHeight, {
       fit: 'contain',
-      background: { r: 255, g: 255, b: 255, alpha: 1 },
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
       kernel: sharp.kernel.lanczos3,
     })
-    .sharpen({ sigma: 0.75, m1: 0.5, m2: 1.4 })
     .png()
     .toBuffer();
 }
@@ -377,7 +365,6 @@ async function generateHoliPoster({
         input: heroArtwork,
         left: layout.heroLeft,
         top: layout.heroTop,
-        blend: 'multiply',
       },
       {
         input: circularPortrait,
