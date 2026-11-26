@@ -8,7 +8,7 @@ let isConnected = false;
  */
 async function connectDB() {
   const mongoUri =
-    process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/holika_dahan_posters';
+    process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/holi_doctor_posters';
 
   if (mongoose.connection.readyState === 1) {
     isConnected = true;

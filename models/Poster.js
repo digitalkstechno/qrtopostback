@@ -14,7 +14,7 @@ const PosterSchema = new mongoose.Schema(
       trim: true,
       maxlength: [160, 'Greeting cannot exceed 160 characters'],
       default:
-        'May the sacred fire of Holika Dahan burn away all negativity and bring joy, harmony & prosperity.',
+        'Best wishes to you and your family for a Holi filled with colorful moments and memories to cherish for long. Happy Holi',
     },
     posterSize: {
       type: String,

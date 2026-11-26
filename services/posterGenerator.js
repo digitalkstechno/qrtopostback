@@ -3,12 +3,17 @@ const fs = require('fs');
 const crypto = require('crypto');
 const sharp = require('sharp');
 
-const TEMPLATE_PATH = path.join(__dirname, '..', 'assets', 'holika-dahan-bg.jpg');
+const HERO_ARTWORK_PATH = path.join(
+  __dirname,
+  '..',
+  'assets',
+  'happy-holi-medical-hero.png'
+);
 const POSTERS_DIR = path.join(__dirname, '..', 'public', 'posters');
 fs.mkdirSync(POSTERS_DIR, { recursive: true });
 
 const DEFAULT_GREETING =
-  'May the sacred fire of Holika Dahan burn away all negativity and bring joy, harmony & prosperity.';
+  'Best wishes to you and your family for a Holi filled with colorful moments and memories to cherish for long. Happy Holi';
 
 const SIZE_CONFIGS = {
   '1080x1350': {
@@ -16,46 +21,38 @@ const SIZE_CONFIGS = {
     label: '1080 × 1350 (Portrait)',
     width: 1080,
     height: 1350,
-    portraitCx: 540,
-    portraitCy: 486,
-    portraitDiameter: 344,
-    headerEyebrowY: 78,
-    headerTitleY: 138,
-    headerTitleSize: 54,
-    headerHindiY: 178,
-    headerHindiSize: 21,
-    dividerY: 196,
-    wishesLabelY: 716,
-    ribbonTop: 736,
-    ribbonHeight: 88,
-    greetingStartY: 862,
-    greetingLineGap: 30,
-    greetingFontSize: 21,
-    footerRectY: 1280,
-    footerTextY: 1303,
+    heroWidth: 800,
+    heroHeight: 552,
+    heroTop: 88,
+    quoteStartY: 676,
+    quoteLineGap: 40,
+    quoteFontSize: 28,
+    quoteMaxChars: 48,
+    portraitDiameter: 194,
+    portraitCy: 912,
+    cardWidth: 680,
+    cardTop: 912,
+    cardHeight: 266,
+    footerHeight: 62,
   },
   '1080x1080': {
     id: '1080x1080',
     label: '1080 × 1080 (Square)',
     width: 1080,
     height: 1080,
-    portraitCx: 540,
-    portraitCy: 358,
-    portraitDiameter: 238,
-    headerEyebrowY: 62,
-    headerTitleY: 114,
-    headerTitleSize: 48,
-    headerHindiY: 149,
-    headerHindiSize: 19,
-    dividerY: 165,
-    wishesLabelY: 536,
-    ribbonTop: 554,
-    ribbonHeight: 74,
-    greetingStartY: 656,
-    greetingLineGap: 24,
-    greetingFontSize: 18,
-    footerRectY: 1018,
-    footerTextY: 1039,
+    heroWidth: 640,
+    heroHeight: 441,
+    heroTop: 58,
+    quoteStartY: 534,
+    quoteLineGap: 35,
+    quoteFontSize: 24,
+    quoteMaxChars: 54,
+    portraitDiameter: 162,
+    portraitCy: 730,
+    cardWidth: 620,
+    cardTop: 730,
+    cardHeight: 228,
+    footerHeight: 54,
   },
 };
 
@@ -68,19 +65,40 @@ function escapeXml(value) {
     .replace(/'/g, '&apos;');
 }
 
+/**
+ * Normalizes doctor name with a clean "Dr. " prefix and neat capitalization.
+ */
+function formatDoctorName(rawName) {
+  const cleaned = String(rawName || '').trim().replace(/\s+/g, ' ');
+  if (!cleaned) return 'Dr.';
+  const withoutPrefix = cleaned.replace(/^dr\.?\s+/i, '').trim();
+  if (!withoutPrefix) return 'Dr.';
+
+  const formatted = withoutPrefix
+    .split(' ')
+    .map((word) => {
+      if (!word) return word;
+      // Preserve existing mixed/all-caps acronyms or initials like A.K.
+      if (/^[A-Z0-9.&]+$/.test(word)) return word;
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(' ');
+
+  return `Dr. ${formatted}`;
+}
+
 function getDynamicNameFontSize(name, isSquare) {
   const len = name.length;
-  const scale = isSquare ? 0.84 : 1;
-  let base = 21;
-  if (len <= 13) base = 50;
-  else if (len <= 19) base = 42;
-  else if (len <= 26) base = 36;
-  else if (len <= 35) base = 29;
-  else if (len <= 46) base = 24;
+  const scale = isSquare ? 0.88 : 1;
+  let base = 24;
+  if (len <= 16) base = 44;
+  else if (len <= 24) base = 37;
+  else if (len <= 32) base = 31;
+  else if (len <= 42) base = 26;
   return Math.round(base * scale);
 }
 
-function wrapLines(text, maxCharsPerLine = 50, maxLines = 2) {
+function wrapLines(text, maxCharsPerLine = 48, maxLines = 3) {
   const words = String(text || '')
     .trim()
     .split(/\s+/)
@@ -149,7 +167,7 @@ async function validateUploadedImage(filePath) {
 }
 
 /**
- * Creates a circularly cropped PNG buffer of the user's uploaded photo.
+ * Creates a circularly cropped PNG buffer of the doctor's uploaded photo.
  */
 async function createCircularPortrait(photoPath, diameter) {
   const radius = diameter / 2;
@@ -178,368 +196,199 @@ async function createCircularPortrait(photoPath, diameter) {
 }
 
 /**
- * Builds a vertical gradient alpha mask to blend two background layers seamlessly.
+ * Prepares the exact user-supplied Medical-Holi hero artwork:
+ * trims the faint outer margin, lifts near-white background gray to pure white,
+ * upscales crisply, and composites using multiply so zero box edge appears.
  */
-function buildVerticalFadeMask(width, height, fadeTopPx, fadeBottomPx = 0) {
-  const topStop = Math.min(1, fadeTopPx / height);
-  const bottomStart = Math.max(topStop, 1 - fadeBottomPx / height);
-  return Buffer.from(
-    `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="vfade" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#ffffff" stop-opacity="${fadeTopPx > 0 ? 0 : 1}"/>
-          <stop offset="${(topStop * 100).toFixed(2)}%" stop-color="#ffffff" stop-opacity="1"/>
-          <stop offset="${(bottomStart * 100).toFixed(2)}%" stop-color="#ffffff" stop-opacity="1"/>
-          <stop offset="100%" stop-color="#ffffff" stop-opacity="${fadeBottomPx > 0 ? 0 : 1}"/>
-        </linearGradient>
-      </defs>
-      <rect width="${width}" height="${height}" fill="url(#vfade)"/>
-    </svg>`
-  );
-}
-
-/**
- * Builds a radial alpha mask for blending the mandala halo cleanly onto the square canvas.
- */
-function buildRadialFadeMask(size) {
-  const half = size / 2;
-  return Buffer.from(
-    `<svg width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <radialGradient id="rfade" cx="50%" cy="50%" r="50%">
-          <stop offset="62%" stop-color="#ffffff" stop-opacity="1"/>
-          <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <rect width="${size}" height="${size}" fill="url(#rfade)"/>
-    </svg>`
-  );
-}
-
-/**
- * Composes the artwork background tailored specifically for 1080x1350 or 1080x1080
- * while keeping the garlands, circular mandala, and bonfire intact with zero distortion.
- */
-async function buildBackgroundCanvas(sizeConfig) {
-  const scaledMaster = await sharp(TEMPLATE_PATH)
-    .resize(1080, 1446, {
-      fit: 'fill',
-      kernel: sharp.kernel.lanczos3,
-    })
-    .png()
-    .toBuffer();
-
-  if (sizeConfig.id === '1080x1350') {
-    // Top band (garlands + circular mandala) shifted up slightly by 26px to keep mandala circle intact
-    const topBand = await sharp(scaledMaster)
-      .extract({ left: 0, top: 26, width: 1080, height: 800 })
-      .png()
-      .toBuffer();
-
-    // Bottom band (bonfire + diyas + rangoli) faded softly across its top edge into the maroon middle
-    const bottomRaw = await sharp(scaledMaster)
-      .extract({ left: 0, top: 926, width: 1080, height: 520 })
-      .ensureAlpha()
-      .composite([
-        {
-          input: buildVerticalFadeMask(1080, 520, 110, 0),
-          blend: 'dest-in',
-        },
-      ])
-      .png()
-      .toBuffer();
-
-    return sharp({
-      create: {
-        width: 1080,
-        height: 1350,
-        channels: 3,
-        background: { r: 66, g: 12, b: 22 },
-      },
-    })
-      .composite([
-        { input: topBand, left: 0, top: 0 },
-        { input: bottomRaw, left: 0, top: 830 },
-      ])
-      .png()
-      .toBuffer();
+async function prepareHeroArtwork(heroWidth, heroHeight) {
+  if (!fs.existsSync(HERO_ARTWORK_PATH)) {
+    throw new Error('Medical Holi hero artwork asset is missing on the server.');
   }
 
-  // 1080x1080 Square composition:
-  // 1) Deep indigo-maroon gradient base
-  const baseGradientSvg = Buffer.from(
-    `<svg width="1080" height="1080" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="sqBg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#140D32"/>
-          <stop offset="32%" stop-color="#360928"/>
-          <stop offset="68%" stop-color="#520D1B"/>
-          <stop offset="100%" stop-color="#4A1508"/>
-        </linearGradient>
-      </defs>
-      <rect width="1080" height="1080" fill="url(#sqBg)"/>
-    </svg>`
-  );
+  const meta = await sharp(HERO_ARTWORK_PATH).metadata();
+  const trimX = 6;
+  const trimY = 6;
+  const cropW = Math.max(100, (meta.width || 290) - trimX * 2);
+  const cropH = Math.max(100, (meta.height || 200) - trimY * 2);
 
-  // 2) Top sky & marigold garlands (faded smoothly at bottom edge)
-  const topGarlands = await sharp(scaledMaster)
-    .extract({ left: 0, top: 0, width: 1080, height: 260 })
-    .ensureAlpha()
-    .composite([
-      {
-        input: buildVerticalFadeMask(1080, 260, 0, 80),
-        blend: 'dest-in',
-      },
-    ])
-    .png()
-    .toBuffer();
-
-  // 3) Centered circular mandala ring scaled down proportionally (360x360) for square layout
-  const mandalaSize = 368;
-  const mandalaHalo = await sharp(scaledMaster)
-    .extract({ left: 260, top: 232, width: 560, height: 560 })
-    .resize(mandalaSize, mandalaSize, { kernel: sharp.kernel.lanczos3 })
-    .ensureAlpha()
-    .composite([
-      {
-        input: buildRadialFadeMask(mandalaSize),
-        blend: 'dest-in',
-      },
-    ])
-    .png()
-    .toBuffer();
-
-  // 4) Bottom bonfire, diyas & rangoli band blended softly above flame tips
-  const bottomBonfire = await sharp(scaledMaster)
-    .extract({ left: 0, top: 966, width: 1080, height: 480 })
-    .resize(1080, 420, { fit: 'fill', kernel: sharp.kernel.lanczos3 })
-    .ensureAlpha()
-    .composite([
-      {
-        input: buildVerticalFadeMask(1080, 420, 95, 0),
-        blend: 'dest-in',
-      },
-    ])
-    .png()
-    .toBuffer();
-
-  return sharp(baseGradientSvg)
-    .composite([
-      { input: topGarlands, left: 0, top: 0 },
-      {
-        input: mandalaHalo,
-        left: Math.round(sizeConfig.portraitCx - mandalaSize / 2),
-        top: Math.round(sizeConfig.portraitCy - mandalaSize / 2),
-      },
-      { input: bottomBonfire, left: 0, top: 660 },
-    ])
+  return sharp(HERO_ARTWORK_PATH)
+    .extract({ left: trimX, top: trimY, width: cropW, height: cropH })
+    .flatten({ background: { r: 255, g: 255, b: 255 } })
+    .linear(1.075, -2)
+    .resize(heroWidth, heroHeight, {
+      fit: 'contain',
+      background: { r: 255, g: 255, b: 255, alpha: 1 },
+      kernel: sharp.kernel.lanczos3,
+    })
+    .sharpen({ sigma: 0.75, m1: 0.5, m2: 1.4 })
     .png()
     .toBuffer();
 }
 
 /**
- * Builds the high-resolution SVG overlay matched to the selected poster dimensions.
+ * Builds the minimal off-white & burgundy poster base with a centered
+ * overlapping medallion Doctor profile card.
  */
-function buildPosterOverlaySvg({ userName, greeting, sizeConfig }) {
-  const { width, height, portraitCx, portraitCy, portraitDiameter } = sizeConfig;
-  const radius = portraitDiameter / 2;
+function buildPosterLayoutSvg({ doctorName, greeting, sizeConfig }) {
+  const { width, height, portraitDiameter, portraitCy, cardWidth, cardTop, cardHeight } =
+    sizeConfig;
   const isSquare = sizeConfig.id === '1080x1080';
+  const portraitRadius = portraitDiameter / 2;
+  const portraitCx = Math.round(width / 2);
 
-  const safeName = escapeXml(userName.trim());
-  const nameFontSize = getDynamicNameFontSize(userName.trim(), isSquare);
-  const greetingLines = wrapLines(greeting, isSquare ? 68 : 50, isSquare ? 2 : 2);
+  const safeName = escapeXml(doctorName);
+  const nameFontSize = getDynamicNameFontSize(doctorName, isSquare);
+  const quoteLines = wrapLines(greeting, sizeConfig.quoteMaxChars, 3);
 
-  const estimatedTextWidth = userName.trim().length * nameFontSize * 0.58;
-  const ribbonWidth = Math.max(
-    isSquare ? 400 : 460,
-    Math.min(780, Math.round(estimatedTextWidth + (isSquare ? 120 : 140)))
-  );
-  const ribbonLeft = Math.round((width - ribbonWidth) / 2);
-  const ribbonRight = ribbonLeft + ribbonWidth;
-  const ribbonTop = sizeConfig.ribbonTop;
-  const ribbonHeight = sizeConfig.ribbonHeight;
-  const ribbonMidY = ribbonTop + ribbonHeight / 2;
-
-  const greetingSvg = greetingLines
-    .map((line, index) => {
-      const y = sizeConfig.greetingStartY + index * sizeConfig.greetingLineGap;
-      return `<text x="540" y="${y}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${sizeConfig.greetingFontSize}" font-weight="500" fill="#FFF3DC" letter-spacing="0.4" filter="url(#softShadow)">${escapeXml(
-        line
+  const quoteSvg = quoteLines
+    .map((line, idx) => {
+      const y = sizeConfig.quoteStartY + idx * sizeConfig.quoteLineGap;
+      const openQuote = idx === 0 ? '“' : '';
+      const closeQuote = idx === quoteLines.length - 1 ? '”' : '';
+      return `<text x="540" y="${y}" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${sizeConfig.quoteFontSize}" font-weight="500" fill="#4A2332">${escapeXml(
+        `${openQuote}${line}${closeQuote}`
       )}</text>`;
     })
-    .join('\n');
+    .join('\n  ');
 
-  return Buffer.from(`
+  const cardLeft = Math.round((width - cardWidth) / 2);
+  const portraitBottomY = portraitCy + portraitRadius;
+
+  const eyebrowY = portraitBottomY + (isSquare ? 28 : 34);
+  const nameY = eyebrowY + (isSquare ? 42 : 48);
+  const dividerY = nameY + (isSquare ? 20 : 22);
+  const taglineY = dividerY + (isSquare ? 28 : 32);
+
+  const footerTop = height - sizeConfig.footerHeight;
+
+  return {
+    portraitLeft: Math.round(portraitCx - portraitRadius),
+    portraitTop: Math.round(portraitCy - portraitRadius),
+    heroLeft: Math.round((width - sizeConfig.heroWidth) / 2),
+    heroTop: sizeConfig.heroTop,
+    svgBuffer: Buffer.from(`
 <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="goldTitleGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFF9E6"/>
-      <stop offset="45%" stop-color="#FFD97D"/>
-      <stop offset="100%" stop-color="#E58B12"/>
-    </linearGradient>
-
-    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF3C4"/>
-      <stop offset="30%" stop-color="#FCD34D"/>
-      <stop offset="70%" stop-color="#D97706"/>
-      <stop offset="100%" stop-color="#FFE58F"/>
-    </linearGradient>
-
-    <linearGradient id="dividerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0"/>
-      <stop offset="25%" stop-color="#FDE68A" stop-opacity="0.9"/>
-      <stop offset="50%" stop-color="#FFFBEB" stop-opacity="1"/>
-      <stop offset="75%" stop-color="#FDE68A" stop-opacity="0.9"/>
-      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
-    </linearGradient>
-
-    <radialGradient id="portraitGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="68%" stop-color="#F59E0B" stop-opacity="0"/>
-      <stop offset="86%" stop-color="#FBBF24" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
-    </radialGradient>
-
-    <filter id="textShadow" x="-15%" y="-15%" width="130%" height="140%">
-      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#14040A" flood-opacity="0.88"/>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#4A2332" flood-opacity="0.10"/>
     </filter>
-
-    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="140%">
-      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#120308" flood-opacity="0.92"/>
+    <filter id="avatarShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#4A2332" flood-opacity="0.18"/>
     </filter>
+    <clipPath id="cardClip">
+      <rect x="${cardLeft}" y="${cardTop}" width="${cardWidth}" height="${cardHeight}" rx="28" ry="28"/>
+    </clipPath>
   </defs>
 
-  <!-- Subtle outer poster double border -->
-  <rect x="22" y="22" width="${width - 44}" height="${height - 44}" rx="22" ry="22"
-        fill="none" stroke="url(#ringGrad)" stroke-width="2" stroke-opacity="0.52"/>
-  <rect x="32" y="32" width="${width - 64}" height="${height - 64}" rx="16" ry="16"
-        fill="none" stroke="#FDE68A" stroke-width="1" stroke-opacity="0.26"/>
+  <!-- Clean Minimal Off-White Canvas (#F4F1F2) -->
+  <rect width="${width}" height="${height}" fill="#F4F1F2"/>
 
-  <!-- Top Header Typography -->
-  <text x="540" y="${sizeConfig.headerEyebrowY}" text-anchor="middle"
-        font-family="Segoe UI, Arial, sans-serif" font-size="${isSquare ? 17 : 19}" font-weight="700"
-        fill="#FDE68A" letter-spacing="4.5" filter="url(#softShadow)">✦ SHUBH HOLIKA DAHAN ✦</text>
+  <!-- Subtle Hairline Framing Border -->
+  <rect x="26" y="26" width="${width - 52}" height="${height - sizeConfig.footerHeight - 40}"
+        fill="none" stroke="#E2D8DC" stroke-width="1.5"/>
 
-  <text x="540" y="${sizeConfig.headerTitleY}" text-anchor="middle"
-        font-family="Georgia, Cambria, Times New Roman, serif" font-size="${sizeConfig.headerTitleSize}" font-weight="700"
-        fill="url(#goldTitleGrad)" letter-spacing="1" filter="url(#textShadow)">Happy Holika Dahan</text>
+  <!-- Minimal Burgundy Quote / Wishes Text -->
+  ${quoteSvg}
 
-  <text x="540" y="${sizeConfig.headerHindiY}" text-anchor="middle"
-        font-family="Nirmala UI, Segoe UI, sans-serif" font-size="${sizeConfig.headerHindiSize}" font-weight="600"
-        fill="#FFE8BA" letter-spacing="0.8" filter="url(#softShadow)">होलिका दहन की हार्दिक शुभकामनाएँ</text>
-
-  <!-- Ornamental Divider -->
-  <rect x="330" y="${sizeConfig.dividerY}" width="420" height="2" fill="url(#dividerGrad)"/>
-  <polygon points="540,${sizeConfig.dividerY - 7} 548,${sizeConfig.dividerY + 1} 540,${sizeConfig.dividerY + 9} 532,${sizeConfig.dividerY + 1}" fill="#FFF3C4"/>
-
-  <!-- Soft golden aura around mandala portrait -->
-  <circle cx="${portraitCx}" cy="${portraitCy}" r="${radius + 28}" fill="url(#portraitGlow)"/>
-
-  <!-- Ornate multi-layered metallic golden frame around circular photo -->
-  <circle cx="${portraitCx}" cy="${portraitCy}" r="${radius + 7}"
-          fill="none" stroke="#FDE68A" stroke-width="1.8" stroke-opacity="0.65"/>
-  <circle cx="${portraitCx}" cy="${portraitCy}" r="${radius + 2}"
-          fill="none" stroke="url(#ringGrad)" stroke-width="7" filter="url(#softShadow)"/>
-  <circle cx="${portraitCx}" cy="${portraitCy}" r="${radius - 2}"
-          fill="none" stroke="#451A03" stroke-width="1.8" stroke-opacity="0.6"/>
-
-  <!-- Four cardinal sparkle accents on portrait frame -->
-  <circle cx="${portraitCx}" cy="${portraitCy - radius - 7}" r="4" fill="#FFFBEB"/>
-  <circle cx="${portraitCx}" cy="${portraitCy + radius + 7}" r="4" fill="#FFFBEB"/>
-  <circle cx="${portraitCx - radius - 7}" cy="${portraitCy}" r="4" fill="#FFFBEB"/>
-  <circle cx="${portraitCx + radius + 7}" cy="${portraitCy}" r="4" fill="#FFFBEB"/>
-
-  <!-- Personalized Wishes Eyebrow -->
-  <text x="540" y="${sizeConfig.wishesLabelY}" text-anchor="middle"
-        font-family="Segoe UI, Arial, sans-serif" font-size="${isSquare ? 16 : 18}" font-weight="700"
-        fill="#FCD34D" letter-spacing="4" filter="url(#softShadow)">WARM FESTIVE WISHES FROM</text>
-
-  <!-- Royal Name Ribbon Banner -->
-  <g filter="url(#textShadow)">
-    <path d="M ${ribbonLeft + 18},${ribbonTop}
-             L ${ribbonRight - 18},${ribbonTop}
-             L ${ribbonRight},${ribbonMidY}
-             L ${ribbonRight - 18},${ribbonTop + ribbonHeight}
-             L ${ribbonLeft + 18},${ribbonTop + ribbonHeight}
-             L ${ribbonLeft},${ribbonMidY} Z"
-          fill="rgba(42, 8, 16, 0.80)" stroke="url(#ringGrad)" stroke-width="3"/>
-    <path d="M ${ribbonLeft + 24},${ribbonTop + 6}
-             L ${ribbonRight - 24},${ribbonTop + 6}
-             L ${ribbonRight - 10},${ribbonMidY}
-             L ${ribbonRight - 24},${ribbonTop + ribbonHeight - 6}
-             L ${ribbonLeft + 24},${ribbonTop + ribbonHeight - 6}
-             L ${ribbonLeft + 10},${ribbonMidY} Z"
-          fill="none" stroke="#FDE68A" stroke-width="1" stroke-opacity="0.45"/>
+  <!-- Centered Editorial Doctor Signature Card -->
+  <g filter="url(#cardShadow)">
+    <rect x="${cardLeft}" y="${cardTop}" width="${cardWidth}" height="${cardHeight}" rx="28" ry="28"
+          fill="#FFFFFF" stroke="#E2D5DA" stroke-width="1.8"/>
   </g>
 
-  <!-- Decorative diamonds flanking user name -->
-  <polygon points="${ribbonLeft + 32},${ribbonMidY - 5} ${ribbonLeft + 38},${ribbonMidY} ${ribbonLeft + 32},${ribbonMidY + 5} ${ribbonLeft + 26},${ribbonMidY}" fill="#FCD34D"/>
-  <polygon points="${ribbonRight - 32},${ribbonMidY - 5} ${ribbonRight - 26},${ribbonMidY} ${ribbonRight - 32},${ribbonMidY + 5} ${ribbonRight - 38},${ribbonMidY}" fill="#FCD34D"/>
+  <!-- Crisp Solid Burgundy Bottom Accent Ribbon clipped cleanly to card rounded corners -->
+  <g clip-path="url(#cardClip)">
+    <rect x="${cardLeft}" y="${cardTop + cardHeight - 10}" width="${cardWidth}" height="10" fill="#722F46"/>
+  </g>
 
-  <!-- Personalized User Name -->
-  <text x="540" y="${ribbonMidY + Math.round(nameFontSize * 0.34)}" text-anchor="middle"
+  <!-- Delicate Minimal Festive Color Dots Flanking Medallion on Card Top -->
+  <circle cx="${portraitCx - portraitRadius - 34}" cy="${cardTop + 34}" r="4.5" fill="#F59E0B" fill-opacity="0.85"/>
+  <circle cx="${portraitCx - portraitRadius - 54}" cy="${cardTop + 34}" r="3" fill="#EC4899" fill-opacity="0.75"/>
+  <circle cx="${portraitCx + portraitRadius + 34}" cy="${cardTop + 34}" r="4.5" fill="#0EA5E9" fill-opacity="0.85"/>
+  <circle cx="${portraitCx + portraitRadius + 54}" cy="${cardTop + 34}" r="3" fill="#22C55E" fill-opacity="0.75"/>
+
+  <!-- Double-Ring Overlapping Doctor Portrait Frame -->
+  <g filter="url(#avatarShadow)">
+    <circle cx="${portraitCx}" cy="${portraitCy}" r="${portraitRadius + 10}" fill="#FFFFFF"/>
+  </g>
+  <circle cx="${portraitCx}" cy="${portraitCy}" r="${portraitRadius + 6}" fill="#722F46"/>
+  <circle cx="${portraitCx}" cy="${portraitCy}" r="${portraitRadius + 2}" fill="#FFFFFF"/>
+
+  <!-- Centered Doctor Identity & Wishes -->
+  <text x="${portraitCx}" y="${eyebrowY}" text-anchor="middle"
+        font-family="Segoe UI, Arial, sans-serif" font-size="${isSquare ? 13 : 14}" font-weight="700"
+        fill="#8E566A" letter-spacing="3.5">✚  WARM HOLI WISHES FROM  ✚</text>
+
+  <text x="${portraitCx}" y="${nameY}" text-anchor="middle"
         font-family="Georgia, Cambria, Times New Roman, serif" font-size="${nameFontSize}" font-weight="700"
-        fill="#FFF9EB" letter-spacing="1" filter="url(#softShadow)">${safeName}</text>
+        fill="#722F46">${safeName}</text>
 
-  <!-- Festival Greeting Message -->
-  ${greetingSvg}
+  <!-- Centered Minimal Diamond Divider -->
+  <line x1="${portraitCx - 110}" y1="${dividerY}" x2="${portraitCx + 110}" y2="${dividerY}"
+        stroke="#DFCFD5" stroke-width="1.5"/>
+  <polygon points="${portraitCx},${dividerY - 5} ${portraitCx + 5},${dividerY} ${portraitCx},${dividerY + 5} ${portraitCx - 5},${dividerY}"
+           fill="#722F46"/>
 
-  <!-- Subtle Bottom Footer Pill -->
-  <rect x="200" y="${sizeConfig.footerRectY}" width="680" height="34" rx="17" ry="17"
-        fill="rgba(30, 6, 10, 0.74)" stroke="#FCD34D" stroke-width="1" stroke-opacity="0.4"/>
-  <text x="540" y="${sizeConfig.footerTextY}" text-anchor="middle"
-        font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="600"
-        fill="#FFE9BA" letter-spacing="1.4">✦ VICTORY OF GOOD OVER EVIL  •  STAY BLESSED &amp; HAPPY ✦</text>
+  <text x="${portraitCx}" y="${taglineY}" text-anchor="middle"
+        font-family="Segoe UI, Arial, sans-serif" font-size="${isSquare ? 15 : 17}" font-weight="600"
+        fill="#5E434E">Wishing You Good Health, Peace &amp; Colorful Joy</text>
+
+  <!-- Solid Burgundy Footer Strip with Minimal White Pill Badge -->
+  <rect x="0" y="${footerTop}" width="${width}" height="${sizeConfig.footerHeight}" fill="#722F46"/>
+  <rect x="190" y="${footerTop + 11}" width="${width - 380}" height="${sizeConfig.footerHeight - 22}" rx="${(sizeConfig.footerHeight - 22) / 2}"
+        fill="#FFFFFF" stroke="#531F31" stroke-width="2"/>
+  <text x="540" y="${footerTop + Math.round(sizeConfig.footerHeight * 0.62)}" text-anchor="middle"
+        font-family="Segoe UI, Arial, sans-serif" font-size="${isSquare ? 15 : 17}" font-weight="700"
+        fill="#722F46" letter-spacing="2.5">✚  HAPPY HOLI  •  COLORS OF CARE &amp; WELLNESS  ✚</text>
 </svg>
-`);
+`),
+  };
 }
 
 /**
- * Generates both high-quality JPG and lossless PNG personalized Holika Dahan posters
+ * Generates both high-quality JPG and lossless PNG personalized Doctor Holi posters
  * in the selected output dimensions (1080x1350 or 1080x1080).
  */
-async function generateHolikaPoster({
+async function generateHoliPoster({
   photoPath,
   userName,
   posterSize = '1080x1350',
   greeting = DEFAULT_GREETING,
 }) {
-  if (!fs.existsSync(TEMPLATE_PATH)) {
-    throw new Error('Poster template asset is missing on the server.');
-  }
-
   const sizeConfig = SIZE_CONFIGS[posterSize] || SIZE_CONFIGS['1080x1350'];
   const imageMetadata = await validateUploadedImage(photoPath);
+  const doctorName = formatDoctorName(userName);
 
-  const [backgroundCanvas, circularPortrait] = await Promise.all([
-    buildBackgroundCanvas(sizeConfig),
+  const [heroArtwork, circularPortrait, layout] = await Promise.all([
+    prepareHeroArtwork(sizeConfig.heroWidth, sizeConfig.heroHeight),
     createCircularPortrait(photoPath, sizeConfig.portraitDiameter),
+    Promise.resolve(
+      buildPosterLayoutSvg({
+        doctorName,
+        greeting,
+        sizeConfig,
+      })
+    ),
   ]);
 
-  const overlaySvg = buildPosterOverlaySvg({
-    userName,
-    greeting,
-    sizeConfig,
-  });
-
-  const portraitRadius = sizeConfig.portraitDiameter / 2;
-
-  const compositeBuffer = await sharp(backgroundCanvas)
+  const compositeBuffer = await sharp(layout.svgBuffer)
     .composite([
       {
-        input: circularPortrait,
-        left: Math.round(sizeConfig.portraitCx - portraitRadius),
-        top: Math.round(sizeConfig.portraitCy - portraitRadius),
+        input: heroArtwork,
+        left: layout.heroLeft,
+        top: layout.heroTop,
+        blend: 'multiply',
       },
       {
-        input: overlaySvg,
-        left: 0,
-        top: 0,
+        input: circularPortrait,
+        left: layout.portraitLeft,
+        top: layout.portraitTop,
       },
     ])
     .png()
     .toBuffer();
 
-  const fileId = `holika-poster-${Date.now()}-${crypto.randomBytes(5).toString('hex')}`;
+  const fileId = `holi-poster-${Date.now()}-${crypto.randomBytes(5).toString('hex')}`;
   const jpgFileName = `${fileId}.jpg`;
   const pngFileName = `${fileId}.png`;
 
@@ -568,6 +417,7 @@ async function generateHolikaPoster({
   ]);
 
   return {
+    doctorName,
     posterSize: sizeConfig.id,
     width: sizeConfig.width,
     height: sizeConfig.height,
@@ -586,7 +436,8 @@ async function generateHolikaPoster({
 }
 
 module.exports = {
-  generateHolikaPoster,
+  generateHoliPoster,
+  formatDoctorName,
   validateUploadedImage,
   SIZE_CONFIGS,
   POSTERS_DIR,

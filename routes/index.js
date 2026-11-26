@@ -5,7 +5,7 @@ const { getDbStatus } = require('../config/db');
 router.get('/', (_req, res) => {
   res.json({
     success: true,
-    service: 'Holika Dahan Personalized Poster Generator API',
+    service: 'Happy Holi Doctor Poster Generator API',
     version: '1.0.0',
     endpoints: {
       health: 'GET /api/health',

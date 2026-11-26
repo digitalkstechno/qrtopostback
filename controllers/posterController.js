@@ -3,7 +3,7 @@ const path = require('path');
 const mongoose = require('mongoose');
 const Poster = require('../models/Poster');
 const {
-  generateHolikaPoster,
+  generateHoliPoster,
   SIZE_CONFIGS,
 } = require('../services/posterGenerator');
 
@@ -81,7 +81,7 @@ async function createPoster(req, res, next) {
         ? req.body.size
         : '1080x1350';
 
-    const result = await generateHolikaPoster({
+    const result = await generateHoliPoster({
       photoPath: uploadedFile.path,
       userName: rawName,
       posterSize: requestedSize,
@@ -94,7 +94,7 @@ async function createPoster(req, res, next) {
     const pngRelUrl = `/posters/${result.pngFileName}`;
 
     const posterDoc = await Poster.create({
-      userName: rawName,
+      userName: result.doctorName,
       posterSize: result.posterSize,
       originalPhotoName: uploadedFile.originalname,
       originalPhotoPath: uploadedFile.path,
@@ -116,7 +116,7 @@ async function createPoster(req, res, next) {
     const baseUrl = getBaseUrl(req);
     return res.status(201).json({
       success: true,
-      message: 'Your personalized Holika Dahan poster is ready!',
+      message: 'Your personalized Happy Holi poster is ready!',
       poster: serializePoster(posterDoc, baseUrl),
     });
   } catch (err) {
@@ -246,8 +246,8 @@ async function downloadPoster(req, res, next) {
     const safeSlug = poster.userName
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'festival';
-    const downloadName = `holika-dahan-${safeSlug}.${format}`;
+      .replace(/^-+|-+$/g, '') || 'doctor';
+    const downloadName = `happy-holi-${safeSlug}.${format}`;
 
     res.setHeader(
       'Content-Type',
